@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#1b1033">
+<link rel="manifest" href="manifest.webmanifest">
+<title>Faxina Sonora</title>
+<style>
+:root{--bg:#1b1033;--card:#2a1850;--ac:#ffb800;--ac2:#ff4d8d;--tx:#fff6e5;--mut:#b9a8d9}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:var(--bg);color:var(--tx);padding:14px;max-width:640px;margin:auto}
+h1{margin:6px 0 2px;font-size:1.6rem}
+.sub{color:var(--mut);margin:0 0 14px}
+.card{background:var(--card);border-radius:16px;padding:14px;margin-bottom:14px}
+h2{margin:0 0 10px;font-size:1.1rem}
+button{font:inherit;border:0;border-radius:12px;padding:12px 14px;background:var(--ac);color:#201000;font-weight:700;cursor:pointer}
+button.sec{background:#3d2a73;color:var(--tx)}
+button:active{transform:scale(.97)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.chip{padding:8px 12px;border-radius:99px;background:#3d2a73;color:var(--tx);font-weight:600}
+.chip.on{background:var(--ac2)}
+.big{width:100%;font-size:1.2rem;padding:16px}
+iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:12px;margin-top:10px;background:#000}
+.now{font-weight:700;margin-top:10px}
+.timer{font-size:3rem;text-align:center;font-variant-numeric:tabular-nums;margin:6px 0}
+.msg{text-align:center;color:var(--mut);min-height:1.4em}
+label.item{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid #3d2a73;font-size:1.05rem}
+label.item input{width:22px;height:22px;accent-color:var(--ac2)}
+label.item.done span{text-decoration:line-through;color:var(--mut)}
+input[type=text]{flex:1;font:inherit;padding:10px;border-radius:10px;border:0;background:#3d2a73;color:var(--tx)}
+a{color:var(--ac)}
+.small{font-size:.85rem;color:var(--mut)}
+</style>
+</head>
+<body>
+<h1>🧹 Faxina Sonora</h1>
+<p class="sub">Música aleatória + blocos curtos. Só o próximo passo, sem pressão.</p>
+
+<div class="card">
+  <h2>🎲 Sortear música</h2>
+  <div class="row" id="vibes"></div>
+  <button class="big" id="sort" style="margin-top:12px">Sortear!</button>
+  <div class="now" id="now"></div>
+  <div id="player"></div>
+  <p class="small">Se o vídeo não carregar aqui, use "Abrir no YouTube". Os links "buscar" abrem uma busca pelo tema.</p>
+</div>
+
+<div class="card">
+  <h2>⏱️ Bloco de faxina</h2>
+  <div class="row" style="justify-content:center">
+    <button class="sec" data-min="10">10 min</button>
+    <button class="sec" data-min="15">15 min</button>
+    <button class="sec" data-min="25">25 min</button>
+  </div>
+  <div class="timer" id="timer">00:00</div>
+  <div class="msg" id="tmsg">Escolha um tempo. Dá pra começar por 10 minutos.</div>
+  <div class="row" style="justify-content:center;margin-top:8px">
+    <button id="pause" class="sec">Pausar</button>
+    <button id="stop" class="sec">Parar</button>
+  </div>
+  <p class="small" id="stats"></p>
+</div>
+
+<div class="card">
+  <h2>✅ O que fazer</h2>
+  <div id="list"></div>
+  <div class="row" style="margin-top:10px">
+    <input type="text" id="new" placeholder="Nova tarefa (ex.: lavar louça)">
+    <button id="add">+</button>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button class="sec" id="pick">🎯 Qual faço agora?</button>
+    <button class="sec" id="reset">Limpar marcados</button>
+  </div>
+  <div class="msg" id="pickmsg"></div>
+</div>
+
+<script>
+const VIBES={
+ "Brega funk (Recife)":[{t:"Brega Funk Pessadão 2026",id:"Lg8n90qdb74"},{t:"Brega funk, buscar",q:"brega funk recife mix"}],
+ "Eletrofunk (Goiás)":[{t:"Na Madruga, DJ Skieter",id:"GYtV-LDP3w0"},{t:"Mega funk, buscar",q:"mega funk goiania mix"}],
+ "Rock":[{t:"Dopadona no Jurassic Rock Bar",id:"D04Ziwa4ixc"},{t:"Rock nacional, buscar",q:"rock nacional pra limpar a casa"}],
+ "Reggae (Pernambuco)":[{t:"GrooVI, Reggae Roots PE",id:"8UQ3hAFP80c"},{t:"Reggae, buscar",q:"reggae pernambuco mix"}],
+ "Rap/Trap":[{t:"Rap nacional, buscar",q:"rap nacional mix"},{t:"Trap, buscar",q:"trap nacional mix"}],
+ "Clássicos":[{t:"Tim Maia, buscar",q:"tim maia melhores"},{t:"Poesia Leminski, buscar",q:"paulo leminski musica"}]
+};
+const $=s=>document.querySelector(s);
+const load=(k,d)=>{try{return JSON.parse(localStorage.getItem(k))??d}catch{return d}};
+const save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+
+// ---- música
+let sel=load('vibes',Object.keys(VIBES));
+function drawVibes(){
+ $('#vibes').innerHTML='';
+ Object.keys(VIBES).forEach(k=>{
+  const b=document.createElement('button');
+  b.className='chip'+(sel.includes(k)?' on':'');b.textContent=k;
+  b.onclick=()=>{sel=sel.includes(k)?sel.filter(x=>x!==k):[...sel,k];save('vibes',sel);drawVibes()};
+  $('#vibes').append(b);
+ });
+}
+drawVibes();
+$('#sort').onclick=()=>{
+ const pool=(sel.length?sel:Object.keys(VIBES)).flatMap(k=>VIBES[k].map(x=>({...x,k})));
+ const p=pool[Math.floor(Math.random()*pool.length)];
+ $('#now').textContent='Tocando: '+p.t+' ('+p.k+')';
+ const url=p.id?'https://www.youtube.com/watch?v='+p.id:'https://www.youtube.com/results?search_query='+encodeURIComponent(p.q);
+ $('#player').innerHTML=(p.id?'<iframe allow="autoplay;encrypted-media" allowfullscreen src="https://www.youtube-nocookie.com/embed/'+p.id+'?autoplay=1"></iframe>':'')
+  +'<div class="row" style="margin-top:10px"><a href="'+url+'" target="_blank" rel="noopener"><button class="sec">Abrir no YouTube</button></a></div>';
+};
+
+// ---- timer
+let left=0,tick=null,paused=false;
+const fmt=s=>String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');
+const frases=["Isso. Um passo de cada vez.","Música rolando, mão na massa.","Você já está fazendo mais que ontem.","Pode ser mal feito. Feito é melhor que perfeito.","Respira e segue."];
+function beep(){try{const c=new AudioContext(),o=c.createOscillator();o.connect(c.destination);o.frequency.value=660;o.start();setTimeout(()=>{o.stop();c.close()},600)}catch{}}
+function stats(){const s=load('stats',{blocos:0,min:0});$('#stats').textContent='Blocos concluídos: '+s.blocos+' ('+s.min+' min no total)'}
+stats();
+document.querySelectorAll('[data-min]').forEach(b=>b.onclick=()=>{
+ clearInterval(tick);const m=+b.dataset.min;left=m*60;paused=false;$('#timer').textContent=fmt(left);$('#tmsg').textContent=frases[0];
+ tick=setInterval(()=>{
+  if(paused)return;left--;$('#timer').textContent=fmt(left);
+  if(left%120===0&&left>0)$('#tmsg').textContent=frases[Math.floor(Math.random()*frases.length)];
+  if(left<=0){clearInterval(tick);beep();$('#tmsg').textContent='Bloco concluído! 🎉 Descanse 3 minutos, beba água.';
+   const s=load('stats',{blocos:0,min:0});s.blocos++;s.min+=m;save('stats',s);stats();}
+ },1000);
+});
+$('#pause').onclick=()=>{paused=!paused;$('#pause').textContent=paused?'Continuar':'Pausar'};
+$('#stop').onclick=()=>{clearInterval(tick);left=0;$('#timer').textContent='00:00';$('#tmsg').textContent='Parou. Tudo bem. Quando quiser, recomeça.'};
+
+// ---- tarefas
+let tasks=load('tasks',[{t:"Lixo",d:0},{t:"Louça",d:0},{t:"Roupas no cesto",d:0},{t:"Varrer o quarto",d:0},{t:"Banheiro",d:0},{t:"Cozinha",d:0}]);
+function draw(){
+ $('#list').innerHTML='';
+ tasks.forEach((x,i)=>{
+  const l=document.createElement('label');l.className='item'+(x.d?' done':'');
+  l.innerHTML='<input type="checkbox" '+(x.d?'checked':'')+'><span></span>';
+  l.querySelector('span').textContent=x.t;
+  l.querySelector('input').onchange=e=>{x.d=e.target.checked?1:0;save('tasks',tasks);draw();
+   if(tasks.every(t=>t.d))$('#pickmsg').textContent='Tudo feito! Você é demais. 🏆'};
+  $('#list').append(l);
+ });
+}
+draw();
+$('#add').onclick=()=>{const v=$('#new').value.trim();if(!v)return;tasks.push({t:v,d:0});$('#new').value='';save('tasks',tasks);draw()};
+$('#new').onkeydown=e=>{if(e.key==='Enter')$('#add').click()};
+$('#pick').onclick=()=>{const p=tasks.filter(t=>!t.d);$('#pickmsg').textContent=p.length?'Agora: '+p[Math.floor(Math.random()*p.length)].t+'. Só essa, por 10 minutos.':'Nada pendente!'};
+$('#reset').onclick=()=>{tasks.forEach(t=>t.d=0);save('tasks',tasks);draw();$('#pickmsg').textContent=''};
+
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
